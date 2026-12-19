@@ -129,11 +129,13 @@ def test_thresholds_unchanged():
     assert S.classify(dict(prop=False, take=0.02, post=-1)) == "TAKE" and S.classify(dict(prop=False, take=0.019, post=-1)) is None
 
 # ---------- fees: order quantity, rounding, maker vs taker ----------
-def test_kalshi_taker_fee_rounds_up_per_order():
-    assert S.qty(0.50) == 2 and abs(S.kfee(0.50) * 2 - 0.04) < 1e-12      # 0.07*2*0.25 = 0.035 -> $0.04
-    assert abs(S.kfee(0.31) * 3 - 0.05) < 1e-12                             # 0.07*3*0.31*0.69 = 0.0449 -> $0.05
+def test_kalshi_taker_fee_matches_real_fill():
+    # Johnny's real Kalshi fill Dec 19: 1.93 contracts at $0.50, fee charged $0.0338 (= 0.07 x 1.93 x 0.25, no cent rounding)
+    assert abs(S.kfee(0.50) * 1.93 - 0.0338) < 0.0002
+    # second real fill: 2.05 contracts at $0.47, fee $0.0358
+    assert abs(S.kfee(0.47) * 2.05 - 0.0358) < 0.0002
 def test_kalshi_maker_fee():
-    assert abs(S.kfee(0.45, S.K_MAKER) * 2 - 0.01) < 1e-12                 # 0.0175*2*0.45*0.55 = 0.0087 -> $0.01
+    assert abs(S.kfee(0.45, S.K_MAKER) - 0.0044) < 1e-9                    # 0.0175*0.45*0.55 = 0.00433 -> up to 0.0044
 def test_polymarket_fee_bankers_rounding_per_order():
     assert abs(S.pmfee(0.50) * 2 - 0.06) < 1e-12                           # 0.11*2*0.25 = 0.055 -> $0.06 (round half to even: 5.5 -> 6)
     assert abs(S.pmfee(0.50, 0.09) * 2 - 0.04) < 1e-12                     # 0.045 -> $0.04 (4.5 -> 4)

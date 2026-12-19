@@ -94,8 +94,8 @@ def devig_prop(d1, d2):            # proportional (multiplicative) vig removal, 
 def am2dec(a): return 1 + (a / 100 if a > 0 else 100 / -a)
 def half_line(x): return x is not None and abs(abs(float(x)) % 1 - 0.5) < 1e-9     # .5 lines only: no push, so YES/NO is a true 2-way
 def qty(p): return max(1, int(STAKE / p + 1e-9))   # contracts a $1 order buys at price p
-def kfee(p, th=K_TAKER):           # Kalshi fee per contract on a $1 order: round up to the cent per order
-    c = qty(p); return math.ceil(round(th * c * p * (1 - p) * 100, 6)) / 100 / c
+def kfee(p, th=K_TAKER):           # Kalshi fee per contract. Verified on Johnny's real fills (Dec 19): fee = 0.07 x C x P x (1-P) rounded
+    return math.ceil(round(th * p * (1 - p) * 10000, 6)) / 10000   # up to $0.0001 (NOT the cent), and orders buy fractional contracts
 def pmfee(p, th=PM_TAKER_DEFAULT): # Polymarket US fee per contract on a $1 order: nearest cent per order, banker's rounding
     c = qty(p); f = Decimal(repr(round(th * c * p * (1 - p), 10))).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
     return float(f) / c
