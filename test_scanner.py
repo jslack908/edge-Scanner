@@ -182,3 +182,32 @@ def test_polymarket_statuses():
     assert F.polymarket_status(st, "Yes", 0.48, posted, start, now)[0] == "CONFIRMED_NO_FILL"
     assert F.polymarket_status(st, "Yes", 0.50, posted, start, now)[0] == "UNKNOWN"
     assert F.polymarket_status(st, "Yes", 0.48, posted, start, start + timedelta(minutes=1))[0] == "UNKNOWN"
+
+# ---------- Kalshi order import (read-only) ----------
+import kalshi_orders as KO
+from cryptography.hazmat.primitives.asymmetric import ed25519, rsa, padding as _pad
+from cryptography.hazmat.primitives import hashes as _h, serialization as _ser
+import base64 as _b64
+def _pem(k): return k.private_bytes(_ser.Encoding.PEM, _ser.PrivateFormat.PKCS8, _ser.NoEncryption()).decode()
+def test_kalshi_signature_ed25519_verifies():
+    k = ed25519.Ed25519PrivateKey.generate(); key = KO.load_key(_pem(k))
+    h = KO.headers("kid", key, "GET", "/trade-api/v2/portfolio/fills?limit=5")
+    k.public_key().verify(_b64.b64decode(h["KALSHI-ACCESS-SIGNATURE"]), (h["KALSHI-ACCESS-TIMESTAMP"] + "GET/trade-api/v2/portfolio/fills").encode())
+def test_kalshi_signature_rsa_pss_verifies():
+    k = rsa.generate_private_key(public_exponent=65537, key_size=2048); key = KO.load_key(_pem(k))
+    h = KO.headers("kid", key, "GET", "/trade-api/v2/portfolio/orders")
+    k.public_key().verify(_b64.b64decode(h["KALSHI-ACCESS-SIGNATURE"]), (h["KALSHI-ACCESS-TIMESTAMP"] + "GET/trade-api/v2/portfolio/orders").encode(),
+                          _pad.PSS(mgf=_pad.MGF1(_h.SHA256()), salt_length=_pad.PSS.DIGEST_LENGTH), _h.SHA256())
+def O(status, init, filled, side="no", cost=0.0, fee=0.0):
+    return dict(order_id="o1", ticker="KX-T", side=side, action="buy", status=status, yes_price_dollars="0.5500", no_price_dollars="0.4500",
+                initial_count_fp=str(init), fill_count_fp=str(filled), maker_fill_cost_dollars=str(cost), maker_fees_dollars=str(fee),
+                created_time="2026-12-19T19:00:00Z", last_update_time="2026-12-19T20:30:00Z")
+def test_order_fully_filled():
+    r = KO.summarize(O("executed", 2, 2, cost=0.90, fee=0.01), [dict(created_time="2026-12-19T19:20:00Z", count_fp="2", is_taker=False)])
+    assert r["status"] == "CONFIRMED_FILLED" and r["limit_price"] == 0.45 and r["avg_fill_price"] == 0.45 and r["price_paid"] == 0.455 and r["first_fill_ct"] == "2026-12-19 13:20"
+def test_order_partial():
+    assert KO.summarize(O("canceled", 2, 1, cost=0.45), [])["status"] == "PARTIAL_FILL"
+def test_order_canceled_unfilled_is_confirmed_no_fill():
+    r = KO.summarize(O("canceled", 2, 0), []); assert r["status"] == "CONFIRMED_NO_FILL" and r["cancel_ct"] == "2026-12-19 14:30" and r["price_paid"] is None
+def test_order_resting():
+    assert KO.summarize(O("resting", 2, 0), [])["status"] == "RESTING"
